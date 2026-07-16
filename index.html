@@ -1,0 +1,662 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<meta name="theme-color" content="#ffe680" />
+<link rel="manifest" href="manifest.webmanifest" />
+<link rel="icon" href="icon-192.png" />
+<link rel="apple-touch-icon" href="icon-192.png" />
+<title>Sticky To-Do</title>
+<style>
+  :root {
+    --paper: #fff6bf;
+    --paper-edge: #ffe680;
+    --ink: #4a3f1e;
+    --muted: #9c8a4e;
+    --line: rgba(74, 63, 30, 0.12);
+    --accent: #e0a900;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    display: flex;
+    flex-direction: column;
+    background: var(--paper);
+    font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+    color: var(--ink);
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  /* ---- header ---- */
+  header {
+    background: var(--paper-edge);
+    border-bottom: 1px solid var(--line);
+    padding: calc(env(safe-area-inset-top) + 8px) 10px 8px;
+    position: sticky; top: 0; z-index: 10;
+  }
+  .datebar { display: flex; align-items: center; justify-content: space-between; }
+  .navbtn {
+    border: none; background: transparent; color: var(--muted);
+    font-size: 26px; width: 48px; height: 44px; border-radius: 10px;
+  }
+  .navbtn:active { background: rgba(0,0,0,.08); }
+  .dateinfo { text-align: center; line-height: 1.15; }
+  .rel { font-size: 17px; font-weight: 700; }
+  .abs { font-size: 12px; color: var(--muted); }
+  .daycount {
+    font-size: 11px; font-weight: 600;
+    background: rgba(0,0,0,.07); border-radius: 10px;
+    padding: 1px 7px; margin-left: 6px; vertical-align: middle;
+  }
+  .daycount:empty { display: none; }
+  .navcount { font-size: 10px; color: var(--muted); vertical-align: super; }
+  .toolrow {
+    display: flex; align-items: center; justify-content: center;
+    gap: 14px; margin-top: 2px;
+  }
+  .toolbtn {
+    border: none; background: transparent; color: var(--muted);
+    font-size: 13px; padding: 4px 10px; border-radius: 8px;
+  }
+  .toolbtn:active { background: rgba(0,0,0,.08); }
+  #syncdot { font-size: 12px; }
+  #syncdot.ok { color: #3e7d2f; }
+  #syncdot.err { color: #d94f33; }
+  #daypick { position: fixed; opacity: 0; width: 1px; height: 1px; border: 0; padding: 0; pointer-events: none; }
+
+  /* ---- list ---- */
+  #list { flex: 1; overflow-y: auto; padding: 6px 8px 90px; }
+  .empty { text-align: center; color: var(--muted); font-size: 14px; margin-top: 40px; font-style: italic; }
+  .sechead {
+    display: flex; align-items: center; gap: 10px;
+    color: var(--muted); font-size: 11px; letter-spacing: .14em;
+    text-transform: lowercase; margin: 10px 6px 2px;
+  }
+  .sechead::before, .sechead::after { content: ''; flex: 1; height: 1px; background: var(--line); }
+  .section[data-sec="main"] > .sechead { display: none; }
+  .section.empty { display: none; }
+
+  .row { display: flex; align-items: center; gap: 10px; padding: 11px 6px; }
+  .check {
+    width: 24px; height: 24px; border: 2px solid var(--muted); border-radius: 7px;
+    flex: 0 0 auto; display: flex; align-items: center; justify-content: center;
+    color: #fff; font-size: 15px;
+  }
+  .check.done { background: var(--accent); border-color: var(--accent); }
+  .text { flex: 1; font-size: 16px; line-height: 1.35; word-break: break-word; }
+  .text.done { text-decoration: line-through; color: var(--muted); }
+  .hasnote { color: var(--accent); font-size: 12px; margin-left: 3px; }
+  .morebtn {
+    border: none; background: transparent; color: var(--muted);
+    font-size: 20px; width: 40px; height: 40px; border-radius: 10px; flex: 0 0 auto;
+  }
+  .morebtn:active { background: rgba(0,0,0,.08); }
+  .notes { padding: 0 6px 10px 40px; }
+  .notes textarea {
+    width: 100%; min-height: 72px; border: 1px solid var(--line); border-radius: 10px;
+    background: rgba(255,255,255,.6); padding: 9px 10px;
+    font-family: inherit; font-size: 14px; color: var(--ink);
+    user-select: text; -webkit-user-select: text;
+  }
+  .notes textarea:focus { outline: none; border-color: var(--accent); }
+
+  /* ---- add bar ---- */
+  footer {
+    position: fixed; left: 0; right: 0; bottom: 0;
+    background: var(--paper-edge); border-top: 1px solid var(--line);
+    padding: 9px 10px calc(env(safe-area-inset-bottom) + 9px);
+    display: flex; gap: 8px; z-index: 10;
+  }
+  #add {
+    flex: 1; border: 1px solid var(--line); border-radius: 12px;
+    padding: 11px 12px; font-family: inherit; font-size: 16px;
+    background: rgba(255,255,255,.75); color: var(--ink);
+    user-select: text; -webkit-user-select: text;
+  }
+  #add:focus { outline: none; border-color: var(--accent); background: #fff; }
+  #addbtn {
+    border: none; border-radius: 12px; background: var(--accent); color: #fff;
+    font-size: 22px; width: 48px;
+  }
+
+  /* ---- action sheet ---- */
+  #sheetwrap {
+    position: fixed; inset: 0; z-index: 40;
+    background: rgba(74,63,30,.3);
+    display: flex; align-items: flex-end;
+  }
+  #sheetwrap.hidden { display: none; }
+  #sheet {
+    width: 100%; background: #fffdf3;
+    border-radius: 16px 16px 0 0;
+    padding: 12px 12px calc(env(safe-area-inset-bottom) + 12px);
+    box-shadow: 0 -10px 30px rgba(0,0,0,.25);
+  }
+  #sheettitle {
+    width: 100%; border: none; background: transparent;
+    font-family: inherit; font-size: 16px; font-weight: 600; color: var(--ink);
+    padding: 6px 8px 10px; border-bottom: 1px solid var(--line); margin-bottom: 8px;
+    user-select: text; -webkit-user-select: text;
+  }
+  #sheettitle:focus { outline: none; border-bottom: 2px solid var(--accent); }
+  .sheetrow { display: flex; gap: 6px; margin-bottom: 8px; }
+  .sheetbtn {
+    flex: 1; border: 1px solid var(--line); background: transparent; color: var(--ink);
+    font-family: inherit; font-size: 13px; padding: 10px 4px; border-radius: 10px;
+  }
+  .sheetbtn:active { background: rgba(224,169,0,.16); }
+  .sheetbtn.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .sheetbtn.danger { color: #d94f33; border-color: rgba(217,79,51,.4); }
+  .sheetbtn:disabled { opacity: .35; }
+  .sheetlabel { font-size: 11px; color: var(--muted); margin: 2px 6px 4px; text-transform: lowercase; letter-spacing: .1em; }
+  #sheetdate { display: none; }
+
+  /* ---- setup screen ---- */
+  #setup {
+    position: fixed; inset: 0; z-index: 50; overflow-y: auto;
+    background: var(--paper);
+    padding: calc(env(safe-area-inset-top) + 26px) 22px 40px;
+  }
+  #setup.hidden { display: none; }
+  #setup h1 { font-size: 22px; margin: 0 0 6px; }
+  #setup p { font-size: 14px; line-height: 1.55; color: var(--ink); }
+  #setup ol { font-size: 14px; line-height: 1.7; padding-left: 20px; }
+  #setup .mutedp { color: var(--muted); font-size: 12.5px; }
+  #setup a { color: var(--accent); font-weight: 600; }
+  #setup input {
+    width: 100%; border: 1px solid var(--line); border-radius: 12px;
+    padding: 12px; font-family: inherit; font-size: 15px;
+    background: #fff; color: var(--ink); margin: 10px 0;
+    user-select: text; -webkit-user-select: text;
+  }
+  #setup input:focus { outline: none; border-color: var(--accent); }
+  #setup button {
+    width: 100%; border: none; border-radius: 12px;
+    background: var(--accent); color: #fff;
+    font-family: inherit; font-size: 16px; font-weight: 600; padding: 13px;
+  }
+  #setuperr { color: #d94f33; font-size: 13px; min-height: 18px; }
+
+  /* ---- toast ---- */
+  .toast {
+    position: fixed; left: 50%; bottom: 90px;
+    transform: translateX(-50%) translateY(8px);
+    background: rgba(47,42,28,.92); color: #fff; font-size: 13px;
+    padding: 8px 14px; border-radius: 18px;
+    opacity: 0; pointer-events: none;
+    transition: opacity .18s ease, transform .18s ease;
+    z-index: 60; white-space: nowrap;
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+</style>
+</head>
+<body>
+  <header>
+    <div class="datebar">
+      <button class="navbtn" id="prev">‹<span class="navcount" id="prevcount"></span></button>
+      <div class="dateinfo" id="dateinfo">
+        <div class="rel"><span id="rellabel">Today</span><span class="daycount" id="daycount"></span></div>
+        <div class="abs" id="abs"></div>
+      </div>
+      <button class="navbtn" id="next"><span class="navcount" id="nextcount"></span>›</button>
+    </div>
+    <div class="toolrow">
+      <button class="toolbtn" id="today">today</button>
+      <button class="toolbtn" id="cal">📅</button>
+      <button class="toolbtn" id="syncdot">●</button>
+    </div>
+  </header>
+
+  <div id="list"></div>
+
+  <footer>
+    <input id="add" type="text" placeholder="+ Add a task or note…" autocomplete="off" />
+    <button id="addbtn">+</button>
+  </footer>
+
+  <div id="sheetwrap" class="hidden">
+    <div id="sheet">
+      <input id="sheettitle" type="text" placeholder="Task title" />
+      <div class="sheetlabel">position</div>
+      <div class="sheetrow">
+        <button class="sheetbtn" data-m="up">↑ up</button>
+        <button class="sheetbtn" data-m="down">↓ down</button>
+      </div>
+      <div class="sheetlabel">part of day</div>
+      <div class="sheetrow" id="sheetsecs"></div>
+      <div class="sheetlabel">day</div>
+      <div class="sheetrow">
+        <button class="sheetbtn" data-m="day" data-rel="0">today</button>
+        <button class="sheetbtn" data-m="day" data-rel="1">tomorrow</button>
+        <button class="sheetbtn" data-m="pickdate">📅 pick…</button>
+      </div>
+      <div class="sheetrow">
+        <button class="sheetbtn danger" data-m="del">Delete</button>
+        <button class="sheetbtn" data-m="close">Done</button>
+      </div>
+      <input type="date" id="sheetdate" />
+    </div>
+  </div>
+
+  <div id="setup" class="hidden">
+    <h1>🗒️ Sticky To-Do</h1>
+    <p>This phone page shows the same list as the sticky note on your computer.
+       To unlock it, it needs the access key to your private vault on GitHub.</p>
+    <ol>
+      <li><a id="setupopen" href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">Open the key-creation page</a> (sign in to GitHub if asked).</li>
+      <li>Name it <b>sticky-todo</b>, set Expiration as you like.</li>
+      <li>Repository access → <b>Only select repositories</b> → pick <b>sticky-todo-data</b>.</li>
+      <li>Permissions → Repository permissions → <b>Contents</b> → <b>Read and write</b>.</li>
+      <li>Generate, copy the key, and paste it below.</li>
+    </ol>
+    <input type="password" id="setuptoken" placeholder="Paste the key here" />
+    <div id="setuperr"></div>
+    <button id="setupgo">Connect</button>
+    <p class="mutedp">The key is stored only on this phone. Paste it only here — never in a chat or email.
+       Tip: use your browser's <b>Add to Home Screen</b> to keep this as an app.</p>
+  </div>
+
+  <div id="toast" class="toast"></div>
+  <input type="date" id="daypick" />
+
+<script>
+  // ====== shared model (matches the desktop app) ======
+  const SECTIONS = [
+    { id: 'morning', label: 'morning' },
+    { id: 'afternoon', label: 'afternoon' },
+    { id: 'evening', label: 'evening' }
+  ];
+  const DEMO = new URLSearchParams(location.search).has('demo');
+  const REPO_NAME = 'sticky-todo-data';
+  const DATA_PATH = 'todo-data.json';
+  const API = 'https://api.github.com';
+
+  let state = { days: {} };
+  let currentDate = todayStr();
+  let expandedId = null;
+  let sheetTaskId = null;
+  const saveTimers = {};
+
+  function ymd(d) {
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  }
+  function todayStr() { return ymd(new Date()); }
+  function addDays(str, n) {
+    const [y, m, d] = str.split('-').map(Number);
+    const dt = new Date(y, m - 1, d); dt.setDate(dt.getDate() + n);
+    return ymd(dt);
+  }
+  function prettyDate(str) {
+    const [y, m, d] = str.split('-').map(Number);
+    return new Date(y, m - 1, d).toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' });
+  }
+  function relLabel(str) {
+    const t = todayStr();
+    if (str === t) return 'Today';
+    if (str === addDays(t, 1)) return 'Tomorrow';
+    if (str === addDays(t, -1)) return 'Yesterday';
+    const [y, m, d] = str.split('-').map(Number);
+    return new Date(y, m - 1, d).toLocaleDateString(undefined, { weekday: 'long' });
+  }
+  function sectionOf(t) { return SECTIONS.some(s => s.id === t.section) ? t.section : 'main'; }
+  function tasksFor(date) { if (!state.days[date]) state.days[date] = []; return state.days[date]; }
+  function findTask(id) { return tasksFor(currentDate).find(t => t.id === id); }
+  function escapeHtml(s) {
+    return s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  }
+
+  // ====== sync engine (GitHub private repo, newest-change-wins) ======
+  const store = {
+    get token() { return localStorage.getItem('st_token'); },
+    set token(v) { v ? localStorage.setItem('st_token', v) : localStorage.removeItem('st_token'); },
+    get owner() { return localStorage.getItem('st_owner'); },
+    set owner(v) { v ? localStorage.setItem('st_owner', v) : localStorage.removeItem('st_owner'); },
+    get cache() { try { return JSON.parse(localStorage.getItem('st_cache')); } catch { return null; } },
+    set cache(v) { localStorage.setItem('st_cache', JSON.stringify(v)); }
+  };
+  let lastSha = null, etag = null, busy = false, pushTimer = null, pendingPush = false;
+
+  function b64encode(str) {
+    const bytes = new TextEncoder().encode(str);
+    let bin = '';
+    for (let i = 0; i < bytes.length; i += 8192) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 8192));
+    return btoa(bin);
+  }
+  function b64decode(b64) {
+    return new TextDecoder().decode(Uint8Array.from(atob(b64), c => c.charCodeAt(0)));
+  }
+  function newer(a, b) { return String((a && a.updatedAt) || '') > String((b && b.updatedAt) || ''); }
+
+  async function gh(method, url, token, body, extra) {
+    const res = await fetch(API + url, {
+      method,
+      headers: Object.assign({
+        'Authorization': 'Bearer ' + token,
+        'Accept': 'application/vnd.github+json',
+        'X-GitHub-Api-Version': '2022-11-28'
+      }, extra || {}),
+      body: body ? JSON.stringify(body) : undefined
+    });
+    return res;
+  }
+  async function fetchRemote(useEtag) {
+    const headers = {};
+    if (useEtag && etag) headers['If-None-Match'] = etag;
+    const res = await gh('GET', `/repos/${store.owner}/${REPO_NAME}/contents/${DATA_PATH}`, store.token, null, headers);
+    if (res.status === 304) return { unchanged: true };
+    if (res.status === 404) return { missing: true };
+    if (!res.ok) throw new Error('read ' + res.status);
+    etag = res.headers.get('etag');
+    const j = await res.json();
+    lastSha = j.sha;
+    let data = null;
+    try { data = JSON.parse(b64decode((j.content || '').replace(/\n/g, ''))); } catch { data = null; }
+    return { data, sha: j.sha };
+  }
+  async function putRemote(data, sha) {
+    const body = { message: 'sync (phone) ' + new Date().toISOString(), content: b64encode(JSON.stringify(data, null, 2)) };
+    if (sha) body.sha = sha;
+    return gh('PUT', `/repos/${store.owner}/${REPO_NAME}/contents/${DATA_PATH}`, store.token, body);
+  }
+  function setDot(cls, titleText) {
+    const d = document.getElementById('syncdot');
+    d.className = cls; d.title = titleText || '';
+  }
+  async function pull(useEtag) {
+    if (DEMO || !store.token || busy) return;
+    busy = true;
+    try {
+      const r = await fetchRemote(useEtag);
+      if (!r.unchanged && !r.missing && r.data && newer(r.data, state)) {
+        state = r.data;
+        store.cache = state;
+        render();
+      }
+      setDot('ok', 'Synced');
+    } catch (e) {
+      setDot('err', 'Sync problem — tap to retry');
+    } finally { busy = false; }
+  }
+  async function pushNow() {
+    if (DEMO || !store.token) return;
+    if (busy) { schedulePush(900); return; }
+    if (!navigator.onLine) { pendingPush = true; setDot('err', 'Offline — will sync when back online'); return; }
+    busy = true;
+    try {
+      let res = await putRemote(state, lastSha);
+      if (res.status === 409 || res.status === 422) {
+        busy = false;
+        const fresh = await fetchRemote(false);
+        busy = true;
+        if (fresh.data && newer(fresh.data, state)) {
+          state = fresh.data; store.cache = state; render();
+          setDot('ok', 'Synced'); return;
+        }
+        res = await putRemote(state, fresh.sha || undefined);
+      }
+      if (!res.ok) throw new Error('write ' + res.status);
+      const j = await res.json();
+      lastSha = j.content && j.content.sha;
+      etag = null;
+      pendingPush = false;
+      setDot('ok', 'Synced');
+    } catch (e) {
+      setDot('err', 'Sync problem — tap to retry');
+    } finally { busy = false; }
+  }
+  function schedulePush(delay) {
+    clearTimeout(pushTimer);
+    pushTimer = setTimeout(() => pushNow(), delay || 1200);
+  }
+  async function persist() {
+    state.updatedAt = new Date().toISOString();
+    store.cache = state;
+    schedulePush();
+  }
+
+  // ====== rendering (mirrors the desktop) ======
+  function openCount(date) {
+    const a = state.days[date];
+    return a ? a.filter(t => !t.done).length : 0;
+  }
+  function taskHtml(t) {
+    const expanded = t.id === expandedId;
+    const noteFlag = (t.notes && t.notes.trim()) ? '<span class="hasnote">●</span>' : '';
+    return `
+      <div class="task" data-id="${t.id}">
+        <div class="row">
+          <div class="check ${t.done ? 'done' : ''}" data-act="toggle">${t.done ? '✓' : ''}</div>
+          <div class="text ${t.done ? 'done' : ''}" data-act="expand">${escapeHtml(t.text)}${noteFlag}</div>
+          <button class="morebtn" data-act="more">⋯</button>
+        </div>
+        ${expanded ? `<div class="notes"><textarea data-act="note" placeholder="Notes…">${escapeHtml(t.notes || '')}</textarea></div>` : ''}
+      </div>`;
+  }
+  function render() {
+    document.getElementById('rellabel').textContent = relLabel(currentDate);
+    document.getElementById('abs').textContent = prettyDate(currentDate);
+    const dc = openCount(currentDate);
+    document.getElementById('daycount').textContent = dc ? String(dc) : '';
+    const pc = openCount(addDays(currentDate, -1));
+    const nc = openCount(addDays(currentDate, 1));
+    document.getElementById('prevcount').textContent = pc ? String(pc) : '';
+    document.getElementById('nextcount').textContent = nc ? String(nc) : '';
+
+    const list = document.getElementById('list');
+    const tasks = tasksFor(currentDate);
+    if (tasks.length === 0) {
+      list.innerHTML = '<div class="empty">Nothing here yet.<br>Add a task below.</div>';
+      return;
+    }
+    const block = (secId, label, items) => {
+      const cls = items.length === 0 ? 'section empty' : 'section';
+      return `<div class="${cls}" data-sec="${secId}"><div class="sechead">${label}</div>${items.map(taskHtml).join('')}</div>`;
+    };
+    let html = block('main', 'main', tasks.filter(t => sectionOf(t) === 'main'));
+    for (const s of SECTIONS) html += block(s.id, s.label, tasks.filter(t => sectionOf(t) === s.id));
+    list.innerHTML = html;
+  }
+
+  // ====== interactions ======
+  const toastEl = document.getElementById('toast');
+  let toastTimer = null;
+  function showToast(msg) {
+    toastEl.textContent = msg;
+    toastEl.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toastEl.classList.remove('show'), 1600);
+  }
+
+  document.getElementById('list').addEventListener('click', async (e) => {
+    const taskEl = e.target.closest('.task');
+    if (!taskEl) return;
+    const id = taskEl.dataset.id;
+    const act = e.target.dataset.act;
+    const task = findTask(id);
+    if (!task) return;
+    if (act === 'toggle') {
+      task.done = !task.done;
+      await persist(); render();
+    } else if (act === 'expand') {
+      expandedId = (expandedId === id) ? null : id;
+      render();
+    } else if (act === 'more') {
+      openSheet(id);
+    }
+  });
+  document.getElementById('list').addEventListener('input', (e) => {
+    if (e.target.dataset.act !== 'note') return;
+    const id = e.target.closest('.task').dataset.id;
+    const task = findTask(id);
+    if (!task) return;
+    task.notes = e.target.value;
+    clearTimeout(saveTimers[id]);
+    saveTimers[id] = setTimeout(() => persist(), 400);
+  });
+
+  async function addTask() {
+    const input = document.getElementById('add');
+    const text = input.value.trim();
+    if (!text) return;
+    tasksFor(currentDate).push({
+      id: String(Date.now()) + Math.floor(Math.random() * 1000),
+      text, done: false, notes: '', section: 'main'
+    });
+    input.value = '';
+    await persist(); render();
+  }
+  document.getElementById('addbtn').onclick = addTask;
+  document.getElementById('add').addEventListener('keydown', (e) => { if (e.key === 'Enter') addTask(); });
+
+  document.getElementById('prev').onclick = () => { currentDate = addDays(currentDate, -1); expandedId = null; render(); };
+  document.getElementById('next').onclick = () => { currentDate = addDays(currentDate, 1); expandedId = null; render(); };
+  document.getElementById('today').onclick = () => { currentDate = todayStr(); expandedId = null; render(); };
+  const daypick = document.getElementById('daypick');
+  document.getElementById('cal').onclick = () => {
+    daypick.value = currentDate;
+    try { daypick.showPicker ? daypick.showPicker() : daypick.click(); } catch (_) { daypick.click(); }
+  };
+  daypick.addEventListener('change', () => {
+    if (!daypick.value) return;
+    currentDate = daypick.value; expandedId = null; render();
+  });
+  document.getElementById('syncdot').onclick = () => { etag = null; pull(false); if (pendingPush) pushNow(); };
+
+  // ====== action sheet ======
+  const sheetwrap = document.getElementById('sheetwrap');
+  const sheettitle = document.getElementById('sheettitle');
+  const sheetdate = document.getElementById('sheetdate');
+  function openSheet(id) {
+    const task = findTask(id);
+    if (!task) return;
+    sheetTaskId = id;
+    sheettitle.value = task.text;
+    document.getElementById('sheetsecs').innerHTML = [{ id: 'main', label: 'main' }, ...SECTIONS].map(s =>
+      `<button class="sheetbtn ${sectionOf(task) === s.id ? 'active' : ''}" data-sec="${s.id}">${s.label}</button>`
+    ).join('');
+    sheetwrap.querySelectorAll('[data-m="day"]').forEach(b => {
+      b.disabled = (addDays(todayStr(), Number(b.dataset.rel)) === currentDate);
+    });
+    sheetwrap.classList.remove('hidden');
+  }
+  async function closeSheet() {
+    const task = findTask(sheetTaskId);
+    if (task && sheettitle.value.trim() && task.text !== sheettitle.value) {
+      task.text = sheettitle.value;
+      await persist();
+    }
+    sheetwrap.classList.add('hidden');
+    sheetTaskId = null;
+    render();
+  }
+  sheetwrap.addEventListener('click', async (e) => {
+    if (e.target === sheetwrap) { closeSheet(); return; }
+    const task = findTask(sheetTaskId);
+    if (!task) return;
+    const pill = e.target.closest('[data-sec]');
+    if (pill) { task.section = pill.dataset.sec; await persist(); closeSheet(); return; }
+    const mi = e.target.closest('[data-m]');
+    if (!mi || mi.disabled) return;
+    const m = mi.dataset.m;
+    const arr = tasksFor(currentDate);
+    if (m === 'up' || m === 'down') {
+      const sameSec = arr.filter(t => sectionOf(t) === sectionOf(task));
+      const pos = sameSec.findIndex(t => t.id === task.id);
+      const swapWith = m === 'up' ? sameSec[pos - 1] : sameSec[pos + 1];
+      if (swapWith) {
+        const i = arr.indexOf(task), j = arr.indexOf(swapWith);
+        [arr[i], arr[j]] = [arr[j], arr[i]];
+        await persist(); render();
+        openSheet(task.id); // keep the sheet open for repeated taps
+        return;
+      }
+    } else if (m === 'day') {
+      const target = addDays(todayStr(), Number(mi.dataset.rel));
+      arr.splice(arr.indexOf(task), 1);
+      tasksFor(target).push(task);
+      await persist();
+      showToast('→ Moved to ' + relLabel(target));
+      closeSheet();
+    } else if (m === 'pickdate') {
+      sheetdate.value = currentDate;
+      try { sheetdate.showPicker ? sheetdate.showPicker() : sheetdate.click(); } catch (_) { sheetdate.click(); }
+    } else if (m === 'del') {
+      state.days[currentDate] = arr.filter(t => t.id !== task.id);
+      await persist();
+      closeSheet();
+    } else if (m === 'close') {
+      closeSheet();
+    }
+  });
+  sheetdate.addEventListener('change', async () => {
+    const task = findTask(sheetTaskId);
+    if (!task || !sheetdate.value || sheetdate.value === currentDate) return;
+    const arr = tasksFor(currentDate);
+    arr.splice(arr.indexOf(task), 1);
+    tasksFor(sheetdate.value).push(task);
+    await persist();
+    showToast('→ Moved to ' + relLabel(sheetdate.value));
+    closeSheet();
+  });
+
+  // ====== setup / connect ======
+  const setupEl = document.getElementById('setup');
+  document.getElementById('setupgo').onclick = async () => {
+    const err = document.getElementById('setuperr');
+    const token = document.getElementById('setuptoken').value.trim();
+    if (!token) { err.textContent = 'Paste the key first.'; return; }
+    err.textContent = 'Checking…';
+    try {
+      const uRes = await gh('GET', '/user', token);
+      if (!uRes.ok) { err.textContent = 'GitHub rejected the key (' + uRes.status + '). Copy the whole key and try again.'; return; }
+      const user = await uRes.json();
+      const repoRes = await gh('GET', `/repos/${user.login}/${REPO_NAME}`, token);
+      if (repoRes.status === 404) {
+        err.textContent = 'The key works but can\'t see "' + REPO_NAME + '". In step 3, make sure that repository is selected (Contents: Read and write).';
+        return;
+      }
+      if (!repoRes.ok) { err.textContent = 'Could not check the vault (' + repoRes.status + ').'; return; }
+      store.token = token;
+      store.owner = user.login;
+      document.getElementById('setuptoken').value = '';
+      setupEl.classList.add('hidden');
+      await pull(false);
+      render();
+      showToast('☁ Connected ✓');
+    } catch (e) {
+      err.textContent = 'Could not reach GitHub — check your connection.';
+    }
+  };
+
+  // ====== boot ======
+  if (DEMO) {
+    const t = todayStr();
+    state = { days: {}, updatedAt: new Date().toISOString() };
+    state.days[t] = [
+      { id: '1', text: 'Try the phone app', done: false, notes: 'It syncs with the desktop sticky note.', section: 'main' },
+      { id: '2', text: 'Check something off', done: true, notes: '', section: 'main' },
+      { id: '3', text: 'Evening review', done: false, notes: '', section: 'evening' }
+    ];
+    state.days[addDays(t, 1)] = [{ id: '4', text: 'Tomorrow example', done: false, notes: '', section: 'main' }];
+    render();
+  } else if (!store.token) {
+    setupEl.classList.remove('hidden');
+    render();
+  } else {
+    state = store.cache || { days: {} };
+    render();
+    pull(false);
+    setInterval(() => { if (!document.hidden) pull(true); }, 30000);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) pull(false); });
+    window.addEventListener('online', () => { if (pendingPush) pushNow(); else pull(false); });
+  }
+
+  // installable app shell
+  if ('serviceWorker' in navigator && location.protocol === 'https:') {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  }
+</script>
+</body>
+</html>
