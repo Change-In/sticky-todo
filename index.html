@@ -3,15 +3,16 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-<meta name="theme-color" content="#ffe680" />
+<meta name="theme-color" content="#f6ecc0" />
 <link rel="manifest" href="manifest.webmanifest" />
 <link rel="icon" href="icon-192.png" />
 <link rel="apple-touch-icon" href="icon-192.png" />
 <title>Sticky To-Do</title>
 <style>
   :root {
-    --paper: #fff6bf;
-    --paper-edge: #ffe680;
+    /* softer than the desktop sticky: cream body, gentle yellow edges */
+    --paper: #fbf8ec;
+    --paper-edge: #f6ecc0;
     --ink: #4a3f1e;
     --muted: #9c8a4e;
     --line: rgba(74, 63, 30, 0.12);
@@ -61,9 +62,34 @@
     font-size: 13px; padding: 4px 10px; border-radius: 8px;
   }
   .toolbtn:active { background: rgba(0,0,0,.08); }
-  #syncdot { font-size: 12px; }
-  #syncdot.ok { color: #3e7d2f; }
-  #syncdot.err { color: #d94f33; }
+  /* only appears when sync is actually broken */
+  #syncerr {
+    border: none; border-radius: 14px;
+    background: rgba(217,79,51,.14); color: #d94f33;
+    font-family: inherit; font-size: 12px; padding: 4px 12px;
+  }
+  #syncerr[hidden] { display: none; }
+
+  /* goofy thumbs-up guy on completing a task */
+  #thumbs {
+    position: fixed; inset: 0; z-index: 55;
+    display: flex; align-items: center; justify-content: center;
+    flex-direction: column; pointer-events: none; opacity: 0;
+  }
+  #thumbs .guy { font-size: 84px; line-height: 1; }
+  #thumbs .thumb { font-size: 64px; line-height: 1; margin-top: -6px; }
+  #thumbs.go { animation: thumbpop .95s ease-out forwards; }
+  @keyframes thumbpop {
+    0%   { opacity: 0; transform: scale(.3) rotate(-14deg); }
+    22%  { opacity: 1; transform: scale(1.15) rotate(7deg); }
+    38%  { transform: scale(.97) rotate(-3deg); }
+    52%  { transform: scale(1.04) rotate(2deg); }
+    72%  { opacity: 1; transform: scale(1) rotate(0deg); }
+    100% { opacity: 0; transform: scale(1.1) translateY(-24px); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    #thumbs.go { animation: none; opacity: 0; }
+  }
   #daypick { position: fixed; opacity: 0; width: 1px; height: 1px; border: 0; padding: 0; pointer-events: none; }
 
   /* ---- list ---- */
@@ -204,8 +230,7 @@
     </div>
     <div class="toolrow">
       <button class="toolbtn" id="today">today</button>
-      <button class="toolbtn" id="cal">📅</button>
-      <button class="toolbtn" id="syncdot">●</button>
+      <button id="syncerr" hidden>sync issue — tap to retry</button>
     </div>
   </header>
 
@@ -259,6 +284,7 @@
   </div>
 
   <div id="toast" class="toast"></div>
+  <div id="thumbs"><div class="guy">😜</div><div class="thumb">👍</div></div>
   <input type="date" id="daypick" />
 
 <script>
@@ -360,9 +386,9 @@
     if (sha) body.sha = sha;
     return gh('PUT', `/repos/${store.owner}/${REPO_NAME}/contents/${DATA_PATH}`, store.token, body);
   }
-  function setDot(cls, titleText) {
-    const d = document.getElementById('syncdot');
-    d.className = cls; d.title = titleText || '';
+  function setDot(cls) {
+    // quiet when healthy; a small tappable pill only when sync is broken
+    document.getElementById('syncerr').hidden = (cls !== 'err');
   }
   async function pull(useEtag) {
     if (DEMO || !store.token || busy) return;
@@ -478,6 +504,7 @@
     if (!task) return;
     if (act === 'toggle') {
       task.done = !task.done;
+      if (task.done) showThumbs();
       await persist(); render();
     } else if (act === 'expand') {
       expandedId = (expandedId === id) ? null : id;
@@ -513,8 +540,10 @@
   document.getElementById('prev').onclick = () => { currentDate = addDays(currentDate, -1); expandedId = null; render(); };
   document.getElementById('next').onclick = () => { currentDate = addDays(currentDate, 1); expandedId = null; render(); };
   document.getElementById('today').onclick = () => { currentDate = todayStr(); expandedId = null; render(); };
+
+  // tap the day/date -> calendar
   const daypick = document.getElementById('daypick');
-  document.getElementById('cal').onclick = () => {
+  document.getElementById('dateinfo').onclick = () => {
     daypick.value = currentDate;
     try { daypick.showPicker ? daypick.showPicker() : daypick.click(); } catch (_) { daypick.click(); }
   };
@@ -522,7 +551,35 @@
     if (!daypick.value) return;
     currentDate = daypick.value; expandedId = null; render();
   });
-  document.getElementById('syncdot').onclick = () => { etag = null; pull(false); if (pendingPush) pushNow(); };
+  document.getElementById('syncerr').onclick = () => { etag = null; pull(false); if (pendingPush) pushNow(); };
+
+  // swipe left/right on the list -> next/previous day
+  let swX = null, swY = null;
+  const listSwipe = document.getElementById('list');
+  listSwipe.addEventListener('touchstart', (e) => {
+    swX = e.touches[0].clientX; swY = e.touches[0].clientY;
+  }, { passive: true });
+  listSwipe.addEventListener('touchend', (e) => {
+    if (swX === null) return;
+    const dx = e.changedTouches[0].clientX - swX;
+    const dy = e.changedTouches[0].clientY - swY;
+    swX = swY = null;
+    if (Math.abs(dx) > 60 && Math.abs(dx) > 1.8 * Math.abs(dy)) {
+      currentDate = addDays(currentDate, dx < 0 ? 1 : -1);
+      expandedId = null;
+      render();
+    }
+  }, { passive: true });
+
+  // goofy thumbs-up guy on completing a task
+  const GOOFY = ['😜', '🤪', '🥳', '😎', '🤠', '😆'];
+  function showThumbs() {
+    const el = document.getElementById('thumbs');
+    el.querySelector('.guy').textContent = GOOFY[Math.floor(Math.random() * GOOFY.length)];
+    el.classList.remove('go');
+    void el.offsetWidth; // restart the animation
+    el.classList.add('go');
+  }
 
   // ====== action sheet ======
   const sheetwrap = document.getElementById('sheetwrap');
