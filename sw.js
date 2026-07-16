@@ -1,5 +1,5 @@
 // Minimal offline shell: cache the app files, always hit the network for GitHub.
-const CACHE = 'sticky-todo-v2';
+const CACHE = 'sticky-todo-v3';
 const SHELL = ['.', 'index.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', (e) => {
